@@ -1,0 +1,47 @@
+name: Build iOS IPA
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate Xcode Project with XcodeGen
+        run: |
+          brew install xcodegen
+          cat <<EOF > project.yml
+          name: BraviaKumanda
+          options:
+            bundleIdPrefix: com.bravia.kumanda
+          targets:
+            BraviaKumanda:
+              type: application
+              platform: iOS
+              deploymentTarget: "16.0"
+              sources:
+                - BraviaKumandaApp.swift
+                - ContentView.swift
+              info:
+                path: Info.plist
+                properties:
+                  NSLocalNetworkUsageDescription: "Sony TV kontrolu icin yerel ag erisimi gereklidir."
+                  NSMotionUsageDescription: "Air Mouse jiroskop ozelligi icin hareket sensoru gereklidir."
+                  NSAppTransportSecurity:
+                    NSAllowsArbitraryLoads: true
+                  UILaunchScreen: {}
+          EOF
+          xcodegen generate
+
+      - name: Build Unsigned IPA
+        run: |
+          xcodebuild -project BraviaKumanda.xcodeproj -scheme BraviaKumanda -configuration Release -sdk iphoneos CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO archive -archivePath build/BraviaKumanda.xcarchive
+          mkdir -p Payload
+          cp -r build/BraviaKumanda.xcarchive/Products/Applications/BraviaKumanda.app Payload/
+          zip -r BraviaKumanda.ipa Payload
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BraviaKumanda-IPA
+          path: BraviaKumanda.ipa
